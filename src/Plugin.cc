@@ -18,4 +18,4 @@ zeek::plugin::Configuration Plugin::Configure()
 	config.version.major = 0;
 	config.version.minor = 2;
 	return config;
-	}
+}
