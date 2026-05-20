@@ -7,8 +7,7 @@ namespace plugin { namespace Johanna_PostgreSQL { Plugin plugin; } }
 
 using namespace plugin::Johanna_PostgreSQL;
 
-zeek::plugin::Configuration Plugin::Configure()
-	{
+zeek::plugin::Configuration Plugin::Configure() {
 	AddComponent(new zeek::logging::Component("PostgreSQL", ::logging::writer::PostgreSQL::Instantiate));
 	AddComponent(new zeek::input::Component("PostgreSQL", ::input::reader::PostgreSQL::Instantiate));
 
