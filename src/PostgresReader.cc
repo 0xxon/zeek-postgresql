@@ -127,13 +127,29 @@ std::unique_ptr<Value> PostgreSQL::EntryToVal(std::string s, const zeek::threadi
 			val->val.uint_val = atoi(s.c_str());
 			break;
 
-	case zeek::TYPE_PORT:
-		val->val.port_val.port = atoi(s.c_str());
-		val->val.port_val.proto = TRANSPORT_UNKNOWN;
-		break;
+		case zeek::TYPE_PORT: {
+			// Accept both plain SQL integers and Zeek-style strings such as 53/udp.
+			val->val.port_val.port = atoi(s.c_str());
+
+			auto pos = s.rfind('/');
+			if (pos == std::string::npos) {
+				val->val.port_val.proto = TRANSPORT_UNKNOWN;
+				break;
+			}
+
+			auto proto = s.substr(pos + 1);
+			if ( proto == "tcp" )
+				val->val.port_val.proto = TRANSPORT_TCP;
+			else if ( proto == "udp" )
+				val->val.port_val.proto = TRANSPORT_UDP;
+			else
+				val->val.port_val.proto = TRANSPORT_UNKNOWN;
+
+			break;
+		}
 
 		case zeek::TYPE_SUBNET: {
-			int pos = s.find("/");
+			int pos = s.rfind("/");
 			int width = atoi(s.substr(pos+1).c_str());
 			std::string addr = s.substr(0, pos);
 
