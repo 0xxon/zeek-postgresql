@@ -72,11 +72,18 @@ bool PostgreSQL::DoInit(const ReaderInfo& info, int arg_num_fields, const zeek::
 		return false;
 	}
 
-	query = info.source;
+    query = info.source;
 
-	DoUpdate();
+    // read poll interval from config (seconds), default 10
+    std::string poll = LookupParam(info, "poll_interval");
+    if ( poll.empty() )
+        poll_interval = 10.0;
+    else
+        poll_interval = atof(poll.c_str());
+    last_poll_time = 0.0;
 
-	return true;
+    DoUpdate(); // initial full load
+    return true;
 }
 
 // note - EscapeIdentifier is replicated in writer
@@ -327,7 +334,21 @@ bool PostgreSQL::DoUpdate() {
 	return true;
 }
 
-// currently we do not support streaming
 bool PostgreSQL::DoHeartbeat(double network_time, double current_time) {
-	return true;
+    if ( current_time - last_poll_time < poll_interval )
+        return true;
+
+    last_poll_time = current_time;
+
+    // If connection died, try to reset/reconnect
+    if ( PQstatus(conn) != CONNECTION_OK ) {
+        PQreset(conn);
+        if ( PQstatus(conn) != CONNECTION_OK ) {
+            Error(Fmt("Postgres connection lost and reconnection failed: %s", PQerrorMessage(conn)));
+            return false;
+        }
+    }
+
+    // Full re-query and tracking send - manager will remove rows not present.
+    return DoUpdate();
 }
