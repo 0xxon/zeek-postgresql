@@ -46,6 +46,8 @@ namespace input {
 				const zeek::threading::Field* const * fields; // raw mapping
 				std::string query;
 				int num_fields;
+				double poll_interval = 10.0; // seconds between re-queries in MODE_REREAD
+				double last_poll_time = 0.0;
 		};
 	}
 }

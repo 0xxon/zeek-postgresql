@@ -8,6 +8,7 @@
 #include "zeek/zeek-config.h"
 
 #include "zeek/NetVar.h"
+#include "zeek/util.h"
 #include "zeek/threading/SerialTypes.h"
 
 #include "PostgresReader.h"
@@ -73,6 +74,21 @@ bool PostgreSQL::DoInit(const ReaderInfo& info, int arg_num_fields, const zeek::
 	}
 
 	query = info.source;
+
+	// poll_interval (seconds, default 10): how often a stream opened with
+	// mode=Input::REREAD re-runs its query. Other modes never poll.
+	poll_interval = 10.0;
+	std::string poll = LookupParam(info, "poll_interval");
+	if ( ! poll.empty() ) {
+		char* end = nullptr;
+		poll_interval = strtod(poll.c_str(), &end);
+		if ( end == poll.c_str() || *end != '\0' || poll_interval <= 0 ) {
+			Error(Fmt("Invalid poll_interval '%s': expected a positive number of seconds", poll.c_str()));
+			return false;
+		}
+	}
+	// The query below is the first poll.
+	last_poll_time = zeek::util::current_time();
 
 	DoUpdate();
 
@@ -262,6 +278,13 @@ std::unique_ptr<Value> PostgreSQL::EntryToVal(std::string s, const zeek::threadi
 bool PostgreSQL::DoUpdate() {
 	PGresult *res = PQexecParams(conn, query.c_str(), 0, NULL, NULL, NULL, NULL, 0);
 	if (PQresultStatus(res) != PGRES_TUPLES_OK) {
+		if ( Info().mode == zeek::input::MODE_REREAD && PQstatus(conn) != CONNECTION_OK ) {
+			// The connection dropped: keep the stream and its current data,
+			// DoHeartbeat reconnects and re-queries at the next poll.
+			FailWarn(false, Fmt("PostgreSQL query failed, connection lost: %s", PQerrorMessage(conn)), true);
+			PQclear(res);
+			return true;
+		}
 		Error(Fmt("PostgreSQL query failed: %s", PQerrorMessage(conn)));
 		PQclear(res);
 		return false;
@@ -327,7 +350,33 @@ bool PostgreSQL::DoUpdate() {
 	return true;
 }
 
-// currently we do not support streaming
+// MODE_REREAD: re-run the query every poll_interval seconds. The input
+// framework compares each full result with the previous one and raises the
+// matching new/changed/removed events. MODE_MANUAL only refreshes on
+// Input::force_update; MODE_STREAM is not supported.
 bool PostgreSQL::DoHeartbeat(double network_time, double current_time) {
+	if ( Info().mode != zeek::input::MODE_REREAD )
+		return true;
+
+	if ( current_time - last_poll_time < poll_interval )
+		return true;
+
+	last_poll_time = current_time;
+
+	// A lost connection is not fatal for a polled stream: try to restore it,
+	// and if that fails, warn once and try again at the next poll.
+	if ( PQstatus(conn) != CONNECTION_OK ) {
+		PQreset(conn);
+		if ( PQstatus(conn) != CONNECTION_OK ) {
+			FailWarn(false, Fmt("PostgreSQL connection lost and reconnection failed, retrying in %.0fs: %s",
+			                    poll_interval, PQerrorMessage(conn)), true);
+			return true;
+		}
+		StopWarningSuppression();
+		Info("PostgreSQL connection restored");
+	}
+
+	// Update, not DoUpdate: Update disables the stream if the query fails.
+	Update();
 	return true;
 }
