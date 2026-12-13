@@ -146,3 +146,19 @@ passed in $config:
   conninfo is specified.
 
   Example: host=127.0.0.1 user=johanna
+- *poll_interval*: for streams opened with `$mode=Input::REREAD`, how often
+  (in seconds, default 10) the query is re-run. The input framework compares
+  each result with the previous one and raises the matching new, changed and
+  removed events. A lost connection is re-established at the next poll
+  without disabling the stream. Streams in the default `Input::MANUAL` mode
+  only re-run the query on `Input::force_update`; `Input::STREAM` is not
+  supported.
+
+  Example: keep a table in sync with the database, re-querying every minute:
+
+  ```zeek
+  Input::add_table([$source="select host, note from watchlist;", $name="watchlist",
+    $idx=Idx, $val=Val, $destination=watchlist, $mode=Input::REREAD,
+    $reader=Input::READER_POSTGRESQL,
+    $config=table(["dbname"]="testdb", ["poll_interval"]="60")]);
+  ```
