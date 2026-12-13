@@ -1,2 +1,8 @@
+# Build files
 build
+
+# Data files
 test
+
+# Log files
+reporter.log

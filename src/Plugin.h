@@ -5,17 +5,15 @@
 #include <zeek/plugin/Plugin.h>
 
 namespace plugin {
-namespace Johanna_PostgreSQL {
+	namespace Johanna_PostgreSQL {
+		class Plugin : public zeek::plugin::Plugin {
+			protected:
+				// Overridden from plugin::Plugin.
+				virtual zeek::plugin::Configuration Configure();
+		};
 
-class Plugin : public zeek::plugin::Plugin
-{
-protected:
-	// Overridden from plugin::Plugin.
-	virtual zeek::plugin::Configuration Configure();
-};
-
-extern Plugin plugin;
-}
+		extern Plugin plugin;
+	}
 }
 
 #endif
